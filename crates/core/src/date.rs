@@ -103,38 +103,25 @@ pub fn countdown(secs: i64) -> String {
     }
 }
 
-/// Suffixes for compact time spans.
-fn units() -> [&'static str; 4] {
-    if crate::i18n::language() == crate::config::Lang::Ru {
-        [" д", " ч", " мин", " с"]
-    } else {
-        ["d", "h", "m", "s"]
-    }
-}
-
 /// `4h 13m`, `8m`, `20s`.
 pub fn span(secs: i64) -> String {
-    let [day, hour, minute, second] = units();
     if (1..60).contains(&secs) {
-        return format!("{secs}{second}");
+        return format!("{secs}s");
     }
     let m = (secs.max(0) + 30) / 60;
     if m >= 1440 {
-        format!("{}{day} {}{hour}", m / 1440, m / 60 % 24)
+        format!("{}d {}h", m / 1440, m / 60 % 24)
     } else if m >= 60 {
-        format!("{}{hour} {}{minute}", m / 60, m % 60)
+        format!("{}h {}m", m / 60, m % 60)
     } else {
-        format!("{m}{minute}")
+        format!("{m}m")
     }
 }
 
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
     match secs {
-        61..3600 if secs % 60 != 0 => {
-            let [_, _, minute, second] = units();
-            format!("{}{minute} {}{second}", secs / 60, secs % 60)
-        }
+        61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
         _ => span(secs),
     }
 }

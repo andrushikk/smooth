@@ -147,18 +147,31 @@ pub struct SystemLook {
     pub transparency: bool,
     pub animations: bool,
     pub h24: bool,
-    pub language: smooth_core::config::Lang,
+    /// The language Windows is in, one of `i18n::locales`.
+    pub language: &'static str,
     /// The accent colour of Windows as `0xrrggbb`. Programs with moving wallpapers can keep it in step with the picture.
     pub accent: Option<u32>,
 }
-fn system_language(ui: u16, locale: &str) -> smooth_core::config::Lang {
-    use smooth_core::config::Lang;
-    match ui & 0x3ff {
-        0x15 => Lang::Pl,
-        0x19 => Lang::Ru,
-        _ if locale.starts_with("pl") => Lang::Pl,
-        _ if locale.starts_with("ru") => Lang::Ru,
-        _ => Lang::En,
+/// The language Windows shows itself in, such as `pl-PL`. The region is set on its own there and says nothing about it.
+fn ui_language() -> String {
+    language_name(unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() })
+}
+fn language_name(id: u16) -> String {
+    let mut name = [0u16; 85];
+    unsafe { windows::Win32::Globalization::LCIDToLocaleName(id as u32, Some(&mut name), 0) };
+    text(&name)
+}
+/// The languages of the keyboards the user can switch between.
+pub fn typed_languages() -> Vec<String> {
+    let mut all = [windows::Win32::UI::Input::KeyboardAndMouse::HKL::default(); 32];
+    let n = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutList(Some(&mut all)) };
+    all.iter().take(n.max(0) as usize).map(|k| language_name(k.0 as usize as u16)).collect()
+}
+fn system_language(ui: &str, locale: &str) -> &'static str {
+    let display = smooth_core::i18n::detect(ui);
+    match (display, smooth_core::i18n::detect(locale)) {
+        ("en", region @ ("ru" | "pl")) => region,
+        _ => display,
     }
 }
 
@@ -175,7 +188,7 @@ pub fn system_look() -> SystemLook {
             transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
             animations: anim.as_bool(),
             h24,
-            language: system_language(windows::Win32::Globalization::GetUserDefaultUILanguage(), &text(&lang)),
+            language: system_language(&ui_language(), &text(&lang)),
             // Kept as 0xaabbggrr.
             accent: reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM", "AccentColor").map(|c| c.swap_bytes() >> 8),
         }
@@ -259,10 +272,17 @@ pub fn reveal(path: &str) {
     run("explorer.exe", &format!("/select,\"{path}\""), false);
 }
 
-/// Ask Windows for the right to bring a window forward. It is granted to whoever sent the last input.
-pub fn earn_foreground() {
+/// Bring a window to the front and give it the keyboard.
+pub fn foreground(w: HWND) {
     unsafe {
-        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+        // Windows grants the right to do so to whoever sent the last input. While some games run it takes no input from
+        // programs; then only the way Alt+Tab goes is open.
+        let nothing = [INPUT { r#type: INPUT_MOUSE, ..Default::default() }];
+        if SendInput(&nothing, size_of::<INPUT>() as i32) == 1 {
+            let _ = SetForegroundWindow(w);
+        } else {
+            SwitchToThisWindow(w, true);
+        }
     }
 }
 
@@ -379,16 +399,18 @@ pub fn give_back() {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn keeps_the_regional_fallback_for_the_fork() {
+        assert_eq!(super::system_language("en-US", "ru-RU"), "ru");
+        assert_eq!(super::system_language("ru-RU", "pl-PL"), "ru");
+        assert_eq!(super::system_language("de-DE", "ru-RU"), "de");
+    }
+    #[test]
+    fn knows_the_language_of_windows() {
+        let name = super::ui_language();
+        assert!(name.len() >= 2 && name.is_ascii(), "{name}");
+    }
+    #[test]
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
-}
-
-#[test]
-fn language_follows_supported_ui_then_region() {
-    use smooth_core::config::Lang;
-    assert_eq!(system_language(0x0419, "en-US"), Lang::Ru);
-    assert_eq!(system_language(0x0415, "ru-RU"), Lang::Pl);
-    assert_eq!(system_language(0x0409, "ru-RU"), Lang::Ru);
-    assert_eq!(system_language(0x0409, "en-US"), Lang::En);
 }

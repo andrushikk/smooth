@@ -56,13 +56,7 @@ pub fn show(v: f64) -> String {
     let s = format!("{v:.10}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     // What rounds away to nothing has no sign either: `1-0.9-0.1` is a hair below zero.
-    if s == "-0" {
-        "0".into()
-    } else if crate::i18n::decimal_comma() {
-        s.replace('.', ",")
-    } else {
-        s.into()
-    }
+    if s == "-0" { "0" } else { s }.to_string()
 }
 
 struct P {
