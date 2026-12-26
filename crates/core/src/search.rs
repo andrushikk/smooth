@@ -13,6 +13,7 @@ pub fn fold(c: char) -> char {
         'ú' | 'ù' | 'û' | 'ü' | 'ů' => 'u',
         'ź' | 'ż' | 'ž' => 'z',
         'ý' | 'ÿ' => 'y',
+        'ё' => 'е',
         c => c,
     }
 }
@@ -112,7 +113,7 @@ pub fn as_url(q: &str) -> Option<String> {
     }
     let host = q.split('/').next()?;
     let tld = host.rsplit('.').next()?;
-    let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs"];
+    let known = ["com", "org", "net", "io", "dev", "pl", "ru", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs"];
     (host.contains('.') && !host.starts_with('.') && known.contains(&tld)).then(|| format!("https://{q}"))
 }
 
@@ -133,11 +134,13 @@ mod tests {
         assert_eq!(best("dscrd", &apps), Some("Discord"));
         assert_eq!(best("qqq", &apps), None);
         assert_eq!(best("", &apps), None);
+        assert!(score("учетная", "Учётная запись").is_some());
         assert!(score("steam", "Steam") > score("steam", "Steam Support Center"));
     }
     #[test]
     fn urls_and_shortcuts() {
         assert_eq!(as_url("github.com/x").as_deref(), Some("https://github.com/x"));
+        assert_eq!(as_url("example.ru").as_deref(), Some("https://example.ru"));
         assert_eq!(as_url("notes.txt"), None);
         assert_eq!(as_url("hello world.com"), None);
         assert_eq!(shortcut("yt lo fi").unwrap().1, "https://www.youtube.com/results?search_query=lo%20fi");

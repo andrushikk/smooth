@@ -55,7 +55,7 @@ choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
-choice!(Lang { Auto, En, Pl });
+choice!(Lang { Auto, En, Pl, Ru });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
@@ -466,6 +466,12 @@ mod tests {
         assert!(!saved.bar.magnify);
     }
 
+    #[test]
+    fn russian_language() {
+        let c = Config::parse("[general]\nlanguage = 'ru'");
+        assert_eq!(c.general.language, Lang::Ru);
+        assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).general.language, Lang::Ru);
+    }
     #[test]
     fn round_trip() {
         let mut c = Config::default();

@@ -142,10 +142,21 @@ pub struct SystemLook {
     pub transparency: bool,
     pub animations: bool,
     pub h24: bool,
-    pub polish: bool,
+    pub language: smooth_core::config::Lang,
     /// The accent colour of Windows as `0xrrggbb`. Programs with moving wallpapers can keep it in step with the picture.
     pub accent: Option<u32>,
 }
+fn system_language(ui: u16, locale: &str) -> smooth_core::config::Lang {
+    use smooth_core::config::Lang;
+    match ui & 0x3ff {
+        0x15 => Lang::Pl,
+        0x19 => Lang::Ru,
+        _ if locale.starts_with("pl") => Lang::Pl,
+        _ if locale.starts_with("ru") => Lang::Ru,
+        _ => Lang::En,
+    }
+}
+
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {
@@ -159,7 +170,7 @@ pub fn system_look() -> SystemLook {
             transparency: reg_u32(HKEY_CURRENT_USER, P, "EnableTransparency") != Some(0),
             animations: anim.as_bool(),
             h24,
-            polish: windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x15 || text(&lang).starts_with("pl"),
+            language: system_language(windows::Win32::Globalization::GetUserDefaultUILanguage(), &text(&lang)),
             // Kept as 0xaabbggrr.
             accent: reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM", "AccentColor").map(|c| c.swap_bytes() >> 8),
         }
@@ -366,4 +377,13 @@ mod tests {
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
+}
+
+#[test]
+fn language_follows_supported_ui_then_region() {
+    use smooth_core::config::Lang;
+    assert_eq!(system_language(0x0419, "en-US"), Lang::Ru);
+    assert_eq!(system_language(0x0415, "ru-RU"), Lang::Pl);
+    assert_eq!(system_language(0x0409, "ru-RU"), Lang::Ru);
+    assert_eq!(system_language(0x0409, "en-US"), Lang::En);
 }
